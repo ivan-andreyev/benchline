@@ -1,0 +1,12 @@
+name: benchline
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: benchline
+      POSTGRES_PASSWORD: benchline
+    ports: ["127.0.0.1:55432:5432"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "benchline"]
+      interval: 1s
+      retries: 30

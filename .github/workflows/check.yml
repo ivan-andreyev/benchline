@@ -12,6 +12,14 @@ jobs:
   gate:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    services:
+      db:
+        image: postgres:18
+        env:
+          POSTGRES_USER: benchline
+          POSTGRES_PASSWORD: benchline
+        ports: ["55432:5432"]
+        options: --health-cmd "pg_isready -U benchline" --health-interval 2s --health-retries 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

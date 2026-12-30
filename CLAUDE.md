@@ -6,6 +6,8 @@ its full history. Python, FastAPI, PostgreSQL, React.
 ## Commands
 
 - `uv sync`: install
+- `docker compose up -d --wait`: start PostgreSQL, the tests need it
+- `uv run python -m benchline.db`: apply migrations (with `PYTHONPATH=src`)
 - `uv run python scripts/check.py`: the gate (format, lint, types, tests, migrations)
 - `uv run uvicorn benchline.app:app --app-dir src --reload`: run the API
 
@@ -18,7 +20,7 @@ These hold no matter which client, agent or bug is calling. Enforce them in the 
 code only when the database cannot express them. Each one needs a test that tries to break it.
 
 1. A run cannot start without an approval, and only a person can approve.
-2. An approval covers the exact parameters that were approved. Changing them voids it.
+2. An approval covers one exact revision of a run. A changed run needs a new approval.
 3. Two runs never hold the same instrument at the same time.
 4. Sample history is append-only. A correction is a new event that points to the old one.
 5. Every result points to one run and one sample.
