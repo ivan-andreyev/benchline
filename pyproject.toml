@@ -1,0 +1,37 @@
+[project]
+name = "benchline"
+version = "0.1.0"
+description = "Experiment queue for a lab where agents propose runs and people approve them"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.13"
+dependencies = ["fastapi>=0.170", "uvicorn>=0.58"]
+
+[dependency-groups]
+dev = ["httpx2>=2.18", "mypy>=2.5", "pytest>=9.2", "ruff>=0.17"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+pythonpath = ["src", "scripts", ".claude/hooks"]
+testpaths = ["tests"]
+addopts = "--strict-markers"
+filterwarnings = ["error"]
+
+[tool.mypy]
+strict = true
+mypy_path = ["src", "scripts", ".claude/hooks"]
+files = ["src", "scripts", "tests", ".claude/hooks"]
+
+[tool.ruff]
+line-length = 100
+src = ["src", "scripts", ".claude/hooks"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S", "SIM", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S101", "S603", "S607"]
+"scripts/*" = ["S603", "S607"]
+".claude/hooks/*" = ["S603"]

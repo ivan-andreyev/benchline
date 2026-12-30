@@ -1,0 +1,19 @@
+{
+  "permissions": {
+    "allow": ["Bash(uv run python scripts/check.py)", "Bash(uv run pytest:*)", "Bash(uv sync:*)"],
+    "deny": ["Bash(git push --force:*)", "Bash(git push -f:*)", "Bash(git commit --no-verify:*)"]
+  },
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "uv run --project \"$CLAUDE_PROJECT_DIR\" python \"$CLAUDE_PROJECT_DIR/.claude/hooks/stop_gate.py\"",
+            "timeout": 180
+          }
+        ]
+      }
+    ]
+  }
+}
