@@ -16,9 +16,10 @@ Most of the code is written with coding agents, so the checks come first:
 - **Agents get the result early.** A Stop hook runs the gate when an agent tries to finish. CI
   remains the boundary, because local hooks can be bypassed.
 - **Invariants live in the database.** [CLAUDE.md](CLAUDE.md) lists the rules the system must hold.
-  The [schema](migrations/0001_init.sql) enforces them with constraints and triggers, so a bug in
-  the API or a misbehaving agent cannot get around them. The
-  [tests](tests/test_invariants.py) attack each rule with plain SQL.
+  The [schema](migrations) enforces them with constraints and triggers, and the
+  [tests](tests/test_invariants.py) attack each rule with plain SQL. The database cannot tell who
+  is behind a connection: proving that a caller is a person is the job of the API, which does not
+  exist yet.
 
 ## Run it
 

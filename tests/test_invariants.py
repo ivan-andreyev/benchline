@@ -53,8 +53,6 @@ class Lab:
             author_id=self.agent,
             idempotency_key=key or str(uuid4()),
         )
-        if revision > 1:
-            self.conn.execute("update run set revision = %s where id = %s", [revision, run])
         self.conn.execute("set constraints all immediate")
         self.conn.execute("set constraints all deferred")
 
@@ -109,7 +107,7 @@ def test_a_run_goes_from_proposal_to_result(lab: Lab) -> None:
 
 
 def test_start_without_approval(lab: Lab) -> None:
-    with pytest.raises(errors.ForeignKeyViolation, match="execution_is_approved"):
+    with pytest.raises(errors.ForeignKeyViolation, match="is not approved"):
         lab.start(lab.run)
 
 
@@ -140,13 +138,25 @@ def test_approval_is_backdated(lab: Lab) -> None:
     assert lab.conn.execute(query, [lab.run]).fetchone() == (True,)
 
 
+def test_start_comes_before_the_approval_in_one_statement(lab: Lab) -> None:
+    query = """
+        with started as (
+            insert into execution (run_id, revision, sample_id, instrument_id)
+            values (%s, 1, %s, %s) returning run_id
+        )
+        insert into approval (run_id, revision, approver_id) select run_id, 1, %s from started
+    """
+    with pytest.raises(errors.ForeignKeyViolation):
+        lab.conn.execute(query, [lab.run, lab.sample, lab.instrument, lab.person])
+
+
 # 2. An approval covers one exact revision of the parameters.
 
 
 def test_changed_run_needs_a_new_approval(lab: Lab) -> None:
     lab.approve(lab.run)
     lab.revise(lab.run, 2, celsius=1400)
-    with pytest.raises(errors.ForeignKeyViolation, match="execution_is_approved"):
+    with pytest.raises(errors.ForeignKeyViolation, match="is not approved"):
         lab.start(lab.run, 2)
 
 
@@ -162,6 +172,18 @@ def test_run_goes_back_to_an_approved_revision(lab: Lab) -> None:
     lab.revise(lab.run, 2, celsius=1400)
     with pytest.raises(errors.RestrictViolation):
         lab.conn.execute("update run set revision = 1 where id = %s", [lab.run])
+
+
+def test_new_revision_is_current_at_once(lab: Lab) -> None:
+    lab.revise(lab.run, 2)
+    query = "select revision from run where id = %s"
+    assert lab.conn.execute(query, [lab.run]).fetchone() == (2,)
+
+
+def test_revision_is_slipped_in_below_the_current_one(lab: Lab) -> None:
+    lab.revise(lab.run, 3)
+    with pytest.raises(errors.RestrictViolation):
+        lab.revise(lab.run, 2)
 
 
 def test_approve_a_revision_that_does_not_exist_yet(lab: Lab) -> None:
@@ -240,6 +262,14 @@ def test_rewrite_when_an_instrument_was_used(lab: Lab, change: str) -> None:
         lab.conn.execute(f"update execution set {change}".encode())  # noqa: S608
 
 
+def test_finish_moves_the_run_to_another_instrument(lab: Lab) -> None:
+    lab.approve(lab.run)
+    lab.start(lab.run)
+    other = insert(lab.conn, "instrument", name="other")
+    with pytest.raises(errors.RestrictViolation):
+        lab.conn.execute("update execution set finished_at = now(), instrument_id = %s", [other])
+
+
 def test_start_in_the_past_while_the_instrument_is_busy(lab: Lab) -> None:
     second = lab.propose()
     for run in (lab.run, second):
@@ -285,7 +315,15 @@ def test_event_is_forged_into_the_past(lab: Lab) -> None:
 
 
 @pytest.mark.parametrize(
-    "statement", ["update sample set label = 'x'", "update instrument set name = 'x'"]
+    "statement",
+    [
+        "update sample set label = 'x'",
+        "update instrument set name = 'x'",
+        "update actor set name = 'x'",
+        "delete from sample",
+        "delete from instrument",
+        "delete from run",
+    ],
 )
 def test_history_is_moved_by_renaming(lab: Lab, statement: str) -> None:
     with pytest.raises(errors.RestrictViolation):
@@ -369,3 +407,28 @@ def test_record_result_twice(lab: Lab) -> None:
     lab.approve(lab.run)
     lab.start(lab.run)
     twice(lambda: lab.record(lab.run, idempotency_key="same"))
+
+
+@pytest.mark.parametrize(
+    ("table", "column"),
+    [
+        ("run", "idempotency_key"),
+        ("run_revision", "idempotency_key"),
+        ("sample_event", "idempotency_key"),
+        ("result", "idempotency_key"),
+        ("result", "run_id"),
+        ("result", "sample_id"),
+    ],
+)
+def test_required_columns(conn: Conn, table: str, column: str) -> None:
+    query = """
+        select is_nullable from information_schema.columns
+        where table_schema = 'public' and table_name = %s and column_name = %s
+    """
+    assert conn.execute(query, [table, column]).fetchone() == ("NO",)
+
+
+def test_event_is_recorded_whatever_the_search_path(lab: Lab) -> None:
+    lab.conn.execute("create temporary sequence sample_event_id start 1 minvalue -100")
+    lab.conn.execute("select setval('pg_temp.sample_event_id', -50)")
+    assert lab.event() > 0

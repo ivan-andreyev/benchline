@@ -11,6 +11,8 @@ MIGRATIONS = Path(__file__).resolve().parents[2] / "migrations"
 
 def migrate(url: str = DATABASE_URL, directory: Path = MIGRATIONS) -> list[str]:
     """Apply new migrations in name order, all in one transaction. Return the applied names."""
+    if not directory.is_dir():
+        raise FileNotFoundError(directory)
     applied = []
     with psycopg.connect(url) as conn:
         conn.execute("select pg_advisory_xact_lock(hashtext('benchline.migrate'))")
